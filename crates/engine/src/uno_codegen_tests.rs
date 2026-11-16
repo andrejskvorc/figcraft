@@ -1552,3 +1552,22 @@ fn a_gap_of_zero_in_one_theme_is_still_a_lookup() {
     bind(&mut s, f, "gap", "gap/none");
     assert!(!chain(&uno(&mut s, f), "row").iter().any(|l| l.starts_with(".Spacing(")));
 }
+
+#[test]
+fn an_opacity_of_100_percent_in_one_theme_says_why_the_other_theme_does_not_follow() {
+    let mut s = Session::new();
+    collection(&mut s, "Theme", &["Light", "Dark"]);
+    variable(&mut s, "Theme", "opacity/muted", "number", json!(100));
+    ex(&mut s, "variable.set", json!({"variable": "opacity/muted", "mode": "Dark", "value": 50}));
+    let f = frame(&mut s, "Bar", 100.0, 10.0);
+    bind(&mut s, f, "opacity", "opacity/muted");
+    let code = uno(&mut s, f);
+    let c = chain(&code, "bar");
+    // Opaque in Light, so no `.Opacity` is written; the note is, once.
+    assert!(!c.iter().any(|l| l.starts_with(".Opacity(")), "{code}");
+    assert_eq!(c.iter().filter(|l| *l == "// not mapped: variable opacity/muted differs by mode here").count(), 1, "{code}");
+    // A constant 100% is just not written, and needs no note.
+    variable(&mut s, "Theme", "opacity/full", "number", json!(100));
+    bind(&mut s, f, "opacity", "opacity/full");
+    assert!(!uno(&mut s, f).contains("not mapped: variable opacity"));
+}

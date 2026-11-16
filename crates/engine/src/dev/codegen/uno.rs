@@ -653,7 +653,7 @@ impl Gen<'_> {
     /// The single-number setters of `n`'s own element `e` (a wrapper of the layer, never a child
     /// layer) rewritten to the variables they are bound to: spacing, size, opacity, font size, stroke
     /// weight and a uniform corner radius.
-    fn bind_numbers(&mut self, e: &mut Element, n: &Node) {
+    fn bind_numbers(&mut self, e: &mut Element, n: &Node, outermost: bool) {
         let font_size = n.kind.text().map(|t| t.style.font_size);
         let uniform = n.corners.uniform().filter(|r| *r > 0.0);
         let sided = n.stroke.sides.is_some();
@@ -684,6 +684,13 @@ impl Gen<'_> {
                 Some(i) => i,
                 // A gap of zero is not written, but it may be the value in one theme only.
                 None => {
+                    // An opacity of 100% is not written either, and a theme may have less: the layer's
+                    // outermost element says why it does not follow the variable.
+                    if call == "Opacity" && outermost && value == 1.0 {
+                        let mut notes = Element::new("");
+                        self.number(&mut notes, n, fields, 100.0, false);
+                        e.calls.extend(notes.calls);
+                    }
                     let Some(at) = gap_slot(e, n, call).filter(|_| lookup && value == 0.0) else { continue };
                     let bound = self.number(&mut Element::new(""), n, fields, 0.0, true);
                     if !bound.starts_with("ThemeResource.Get") {
@@ -740,11 +747,11 @@ impl Gen<'_> {
 
     /// Every element `bind_numbers` applies to for `n`: `e` and the wrappers inside it that are not
     /// layers of their own (a layer's element starts with its name comment).
-    fn bind_tree(&mut self, e: &mut Element, n: &Node) {
-        self.bind_numbers(e, n);
+    fn bind_tree(&mut self, e: &mut Element, n: &Node, outermost: bool) {
+        self.bind_numbers(e, n, outermost);
         for k in &mut e.kids {
             if k.lead.is_empty() {
-                self.bind_tree(k, n);
+                self.bind_tree(k, n, false);
             }
         }
     }
@@ -797,7 +804,7 @@ impl Gen<'_> {
             _ => self.asset(n, at),
         };
         e.var = var;
-        self.bind_tree(&mut e, n);
+        self.bind_tree(&mut e, n, true);
         self.pin_theme(&mut e, n);
         // The layer's name is the last comment line above the statement that creates its outermost
         // element, below any `// warning:` line: the plugin that post-processes the code pairs
